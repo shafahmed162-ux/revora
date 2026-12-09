@@ -2,8 +2,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 
-import { demoVehicles } from "../data/demo-vehicles";
+import { canadianVehicles } from "../lib/nrcan-catalogue";
 import { recommendVehicles } from "../lib/vehicle-recommend";
 import { parseVehicleQuery } from "../lib/vehicle-query-parser";
 
@@ -50,12 +51,10 @@ export default function Home() {
   function handleSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    // Reset messages from previous searches.
     setError("");
     setNoResultsSuggestions([]);
     setUnsupportedFeatures([]);
 
-    // Convert manual filter values.
     const budget =
       maxBudget.trim() === ""
         ? undefined
@@ -66,7 +65,6 @@ export default function Home() {
         ? undefined
         : Number(minSeats);
 
-    // Validate numerical inputs.
     if (
       (budget !== undefined &&
         (!Number.isFinite(budget) || budget < 0)) ||
@@ -74,26 +72,21 @@ export default function Home() {
         (!Number.isInteger(seats) || seats < 1))
     ) {
       setResults(null);
-
       setError(
         "Please enter a valid budget and minimum seating requirement."
       );
-
       return;
     }
 
-    // Interpret the natural-language search.
     const parsed = parseVehicleQuery(search);
 
     setUnsupportedFeatures(parsed.unsupportedFeatures);
 
-    // Stop if the user requests features we cannot verify.
     if (parsed.unsupportedFeatures.length > 0) {
       setResults(null);
       return;
     }
 
-    // Detect contradictory body-style requirements.
     if (
       bodyStyle &&
       parsed.requirements.excludedBodyStyles?.includes(
@@ -101,15 +94,12 @@ export default function Home() {
       )
     ) {
       setResults(null);
-
       setError(
         `Your search excludes ${bodyStyle}, but you selected it in the Body Style filter. Please change one of these requirements.`
       );
-
       return;
     }
 
-    // Merge natural-language requirements with manual filters.
     const requirements: VehicleFilters = {
       ...parsed.requirements,
 
@@ -130,8 +120,20 @@ export default function Home() {
       }),
     };
 
-    // Generate ranked recommendations.
-    const recommendations = recommendVehicles(demoVehicles, {
+    // These fields are not verified in the NRCan catalogue.
+    if (
+      requirements.maxPriceCAD !== undefined ||
+      requirements.minSeats !== undefined ||
+      requirements.drivetrain !== undefined
+    ) {
+      setResults(null);
+      setError(
+        "The Canadian catalogue does not yet verify pricing, seating or drivetrain. Remove those requirements to see source-backed vehicle matches."
+      );
+      return;
+    }
+
+    const recommendations = recommendVehicles(canadianVehicles, {
       requirements,
 
       preferences: {
@@ -143,10 +145,9 @@ export default function Home() {
       },
     });
 
-    // NEW: Explain why no vehicles satisfy all requirements.
     if (recommendations.length === 0) {
       const suggestions = explainNoResults(
-        demoVehicles,
+        canadianVehicles,
         requirements
       );
 
@@ -161,12 +162,21 @@ export default function Home() {
       {/* Navigation */}
       <nav className="flex items-center justify-between border-b border-white/10 px-8 py-6">
         <h1 className="text-2xl font-bold tracking-tight">
-          REVAURA
+          REVORA
         </h1>
 
-        <span className="text-sm text-zinc-400">
-          Intelligent Automotive Discovery
-        </span>
+        <div className="flex items-center gap-4">
+          <Link
+            href="/catalogue"
+            className="text-sm text-blue-400 hover:text-blue-300"
+          >
+            Browse Vehicles
+          </Link>
+
+          <span className="hidden text-sm text-zinc-400 sm:inline">
+            Intelligent Automotive Discovery
+          </span>
+        </div>
       </nav>
 
       {/* Hero and Search */}
@@ -206,16 +216,16 @@ export default function Home() {
             onChange={(event) =>
               setSearch(event.target.value)
             }
-            placeholder="I want a sporty AWD sedan under $30,000 CAD with ambient lighting..."
+            placeholder="I want a sporty SUV with good fuel economy..."
             rows={4}
             className="w-full resize-none rounded-2xl border border-white/10 bg-zinc-900 p-5 text-white outline-none placeholder:text-zinc-500 focus:border-blue-500"
           />
 
           <p className="mt-2 text-left text-xs text-zinc-500">
             Describe your ideal vehicle or use the filters
-            below. Revora currently understands basic
-            requirements such as budget, body style,
-            drivetrain, seating, and ambient lighting.
+            below. Revora currently supports some body-style
+            searches. Pricing, seating, drivetrain and
+            optional-feature coverage are still being expanded.
           </p>
 
           {/* Manual Filters */}
@@ -379,19 +389,21 @@ export default function Home() {
             </h2>
 
             <span className="text-sm text-zinc-400">
-              {results.length} matching vehicles
+              {results.length} matching configurations
             </span>
           </div>
 
-          {/* Fictional Data Disclaimer */}
+          {/* Canadian source and coverage disclosure */}
           <p className="mb-6 text-sm text-amber-300">
-            Development demonstration: All vehicles and
-            prices below are fictional and are not real
-            automotive listings.
+            Source: Natural Resources Canada 2026
+            fuel-consumption ratings. These records are not
+            live listings or a complete trim catalogue.
+            Prices, seating, drivetrain and many optional
+            features are unverified.
           </p>
 
           {results.length === 0 ? (
-            /* NEW: Intelligent No-Results Feedback */
+            /* Intelligent No-Results Feedback */
             <div className="rounded-2xl border border-white/10 bg-zinc-900 p-8">
               <div className="text-center">
                 <h3 className="text-xl font-semibold">
@@ -400,8 +412,8 @@ export default function Home() {
 
                 <p className="mt-3 text-zinc-400">
                   Your requirements may be too restrictive
-                  for our current demonstration vehicle
-                  dataset.
+                  for our current Canadian fuel-consumption
+                  catalogue. Some specifications are unavailable.
                 </p>
               </div>
 
@@ -444,7 +456,7 @@ export default function Home() {
           ) : (
             /* Vehicle Recommendation Cards */
             <div className="grid gap-5 md:grid-cols-2">
-              {results.map((result) => (
+              {results.slice(0, 24).map((result) => (
                 <article
                   key={result.vehicle.id}
                   className="rounded-2xl border border-white/10 bg-zinc-900 p-6 transition hover:border-blue-500/50"
@@ -452,7 +464,7 @@ export default function Home() {
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-widest text-blue-400">
-                        Revora Demo
+                        Canadian Catalogue
                       </p>
 
                       <h3 className="mt-2 text-xl font-bold">
@@ -476,7 +488,7 @@ export default function Home() {
                   <div className="mt-6 flex flex-wrap gap-2">
                     <span className="rounded-lg bg-zinc-800 px-3 py-2 text-sm">
                       {result.vehicle.bodyStyle?.toUpperCase() ??
-                        "Unknown"}
+                        "Unknown body style"}
                     </span>
 
                     <span className="rounded-lg bg-zinc-800 px-3 py-2 text-sm">
@@ -485,7 +497,9 @@ export default function Home() {
                     </span>
 
                     <span className="rounded-lg bg-zinc-800 px-3 py-2 text-sm">
-                      {result.vehicle.seats ?? "Unknown"} seats
+                      {result.vehicle.seats === null
+                        ? "Seating unknown"
+                        : `${result.vehicle.seats} seats`}
                     </span>
                   </div>
 
@@ -526,14 +540,23 @@ export default function Home() {
                     )
                   )}
 
-                  {/* Demo Disclaimer */}
+                  {/* Data source disclaimer */}
                   <p className="mt-6 border-t border-white/10 pt-4 text-xs text-zinc-500">
-                    Fictional vehicle for development and
-                    testing only.
+                    NRCan fuel-consumption configuration.
+                    Not a verified trim, vehicle price or
+                    dealer listing.
                   </p>
                 </article>
               ))}
             </div>
+          )}
+
+          {results.length > 24 && (
+            <p className="mt-6 text-center text-sm text-zinc-400">
+              Showing the first 24 recommendations. Browse
+              the full catalogue to explore additional
+              configurations.
+            </p>
           )}
         </section>
       )}
